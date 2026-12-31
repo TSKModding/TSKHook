@@ -312,6 +312,19 @@ public class CharacterDetail
         ApplyReplaceFontOnly(__instance.serifText, false);
     }
 
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(GachaGetCharaNameAnim), "SetupAnim")]
+    public static void GachaGetCharaNameAnimSetupAnim(ref GachaGetCharaNameAnim __instance)
+    {
+        if (!TSKConfig.TranslationEnabled || __instance == null) return;
+
+        FontManager.Initialize();
+        if (FontManager.TMPTranslateFont == null) return;
+
+        ApplyReplaceFontOnly(__instance.m_CharaName, false);
+        ApplyReplaceFontOnly(__instance.m_UnitName, false);
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(PictureBookUnitProfileListModel), "InjectData")]
     public static void InjectData(PictureBookUnitListEntity _entity)
