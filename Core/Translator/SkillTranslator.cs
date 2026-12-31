@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -82,7 +83,7 @@ public class SkillTranslator
                 string[] literalParts = dictKey.Split(ValuePlaceholder);
                 for (int i = 0; i < literalParts.Length; i++)
                 {
-                    literalParts[i] = Regex.Escape(literalParts[i]);
+                    literalParts[i] = EscapeLiteralPart(literalParts[i]);
                 }
 
                 string pattern = "^" + string.Join(ValueCapturePattern, literalParts) + "$";
@@ -122,7 +123,9 @@ public class SkillTranslator
         string cleanInput = input.Trim().Replace("(", "（").Replace(")", "）");
 
         // 2. Fast O(1) exact match for static entries (skill names, fixed descriptions)
-        if (_exactMatches.TryGetValue(cleanInput, out string exactValue))
+        if (_exactMatches.TryGetValue(cleanInput, out string exactValue) ||
+            (cleanInput.Contains("<color", StringComparison.Ordinal) &&
+             _exactMatches.TryGetValue(ReCleanColor.Replace(cleanInput, ""), out exactValue)))
         {
             if (string.IsNullOrWhiteSpace(exactValue))
             {
@@ -167,16 +170,38 @@ public class SkillTranslator
         return ("No matching translation template found", false);
     }
 
+    private static string EscapeLiteralPart(string literalPart)
+    {
+        var sb = new StringBuilder(literalPart.Length * 2);
+        int lastIndex = 0;
+
+        foreach (Match match in ReNumber.Matches(literalPart))
+        {
+            if (match.Index > lastIndex)
+            {
+                sb.Append(Regex.Escape(literalPart.Substring(lastIndex, match.Index - lastIndex)));
+            }
+
+            sb.Append("(?:<color=[^>]+>)?");
+            sb.Append(Regex.Escape(match.Value));
+            sb.Append("(?:</color>)?");
+            lastIndex = match.Index + match.Length;
+        }
+
+        if (lastIndex < literalPart.Length)
+        {
+            sb.Append(Regex.Escape(literalPart.Substring(lastIndex)));
+        }
+
+        return sb.ToString();
+    }
+
     public static string ProcessSkillTextWithDiff(List<string> input)
     {
         if (input == null || input.Count == 0) return "{}";
 
-        // 1. Get raw string representations for Lv1 (Base) and LvMax (supports multiline newlines)
-        string lv1Raw = RePrefix.Replace(input[0], "").Trim();
-        string lvMaxRaw = RePrefix.Replace(input[^1], "").Trim();
-
-        // 2. Local function: Extract number tokens and structural template from raw text
-        (string template, List<string> tokens) Tokenize(string rawText)
+        // 1. Local function: Extract number tokens and structural template from raw text
+        static (string template, List<string> tokens) Tokenize(string rawText)
         {
             string normalized = ReExRange.Replace(rawText, ValuePlaceholder);
             normalized = ReCleanColor.Replace(normalized, "");
@@ -194,37 +219,69 @@ public class SkillTranslator
             return (templateResult, tokensList);
         }
 
-        (string lv1Template, List<string> lv1Tokens) = Tokenize(lv1Raw);
-        (_, List<string> lvMaxTokens) = Tokenize(lvMaxRaw);
+        // 2. Group levels by structural template (preserving level order) so clauses unlocked at higher levels get their own entry
+        var groups = new Dictionary<string, List<List<string>>>(StringComparer.Ordinal);
+        var groupOrder = new List<string>();
 
-        // 3. Compare number tokens between Lv1 and LvMax sequentially
-        string resultKey = lv1Template;
-        for (int i = 0; i < lv1Tokens.Count; i++)
+        foreach (var entry in input)
         {
-            string val1 = lv1Tokens[i];
-            string tokenKey = $"__NUM_{i}__";
-            string valMax = i < lvMaxTokens.Count ? lvMaxTokens[i] : "";
+            if (string.IsNullOrWhiteSpace(entry)) continue;
 
-            // Value varies (e.g., 2 changes to 20) -> Replace with {value}
-            // Value remains identical (e.g., 2 in "2つの条件") -> Restore original number 2
-            if (val1 != valMax)
+            string raw = RePrefix.Replace(entry, "").Trim();
+            if (string.IsNullOrEmpty(raw)) continue;
+
+            (string template, List<string> tokens) = Tokenize(raw);
+            if (!groups.TryGetValue(template, out var tokenRows))
             {
-                resultKey = ReplaceFirst(resultKey, tokenKey, ValuePlaceholder);
+                tokenRows = new List<List<string>>();
+                groups[template] = tokenRows;
+                groupOrder.Add(template);
             }
-            else
-            {
-                resultKey = ReplaceFirst(resultKey, tokenKey, val1);
-            }
+
+            tokenRows.Add(tokens);
         }
 
-        // 4. Clean up any remaining unmapped placeholders as a fallback mechanism
-        resultKey = ReLeftoverToken.Replace(resultKey, ValuePlaceholder);
+        if (groupOrder.Count == 0) return "{}";
 
-        // 5. Normalize consecutive duplicate {value} placeholders
-        resultKey = ReMultiValue.Replace(resultKey, ValuePlaceholder);
+        // 3. Diff number tokens within each structural group
+        var resultMap = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var template in groupOrder)
+        {
+            var tokenRows = groups[template];
+            var firstTokens = tokenRows[0];
+            string resultKey = template;
+
+            for (int i = 0; i < firstTokens.Count; i++)
+            {
+                string val1 = firstTokens[i];
+                string tokenKey = $"__NUM_{i}__";
+                bool varies = false;
+
+                for (int r = 1; r < tokenRows.Count; r++)
+                {
+                    if (tokenRows[r][i] != val1)
+                    {
+                        varies = true;
+                        break;
+                    }
+                }
+
+                // Value varies across levels in this group -> Replace with {value}
+                // Value remains identical (e.g., 2 in "2つの条件") -> Restore original number
+                resultKey = ReplaceFirst(resultKey, tokenKey, varies ? ValuePlaceholder : val1);
+            }
+
+            // 4. Clean up any remaining unmapped placeholders as a fallback mechanism
+            resultKey = ReLeftoverToken.Replace(resultKey, ValuePlaceholder);
+
+            // 5. Normalize consecutive duplicate {value} placeholders
+            resultKey = ReMultiValue.Replace(resultKey, ValuePlaceholder);
+
+            resultMap[resultKey] = "";
+        }
 
         // 6. Output JSON format (preserves \n newline characters)
-        var resultMap = new Dictionary<string, string> { { resultKey, "" } };
         return JsonSerializer.Serialize(resultMap, JsonOptions);
     }
 
