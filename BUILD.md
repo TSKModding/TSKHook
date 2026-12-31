@@ -25,13 +25,13 @@ For a standalone APK, put the Android column under `BepInEx/plugins/` in `assets
 
 ## Refreshing the core on an existing release
 
-Use PowerShell 7.2 or later from the public checkout. The script reads the version from `update.json` and expects `TSKHook.dll` and `TSKHook_v<version>.zip` on both releases. It uses the HTTPS remotes `origin` (GitHub) and `self_git` (Gitea) for `TSKModding/TSKHook`.
+Use PowerShell 7.2 or later from the public checkout. The script reads the version from `update.json` and expects a standalone `TSKHook.dll` on both releases. It uses the HTTPS remotes `origin` (GitHub) and `self_git` (Gitea) for `TSKModding/TSKHook`.
 
 ```powershell
 # Preview the rebuild and check both downloads without publishing
 ./Publish-CoreUpdate.ps1
 
-# Rebuild, publish both packages and push the signed manifest
+# Rebuild, publish the standalone DLL on both hosts and push the signed manifest
 ./Publish-CoreUpdate.ps1 -Publish
 ```
 
@@ -39,7 +39,7 @@ Both commands accept `-GamePath` and `-NoRestore`. Restore can continue with war
 
 Publishing requires local `v2` and both remote `v2` branches at the same commit, clean build inputs and manifest, Git signing, GitHub CLI authentication and a Gitea Git credential with release write access.
 
-The script checks the old DLL against the manifest, updates `BepInEx/plugins/TSKHook.dll` in each host’s own ZIP, and verifies every entry. It stages and downloads the four replacements before switching filenames. Once the live downloads match, it signs and pushes only the core checksum change. Tags, the updater and localization assets stay unchanged. The local `bin/Release/distribution` folder receives the DLL, manifest and Gitea ZIP.
+The script checks both current DLLs against the manifest, stages the replacement on each host and verifies both downloads before switching filenames. Once the live downloads match, it signs and pushes only the core checksum change. Tags, the updater and localization assets stay unchanged. The local `bin/Release/distribution` folder receives the DLL and manifest.
 
 If an upload or rename fails, the script attempts to restore the original assets. If a push fails, check both branches and finish pushing the same signed commit using the command printed by the script. Keep the recovery folder and the release backups named `old-<runId>-*` until both branches and downloads match. Remove only that run’s backups after verifying them.
 

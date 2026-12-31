@@ -3,8 +3,8 @@
 .SYNOPSIS
 Rebuild the shared TSKHook core and refresh an existing release on both hosts.
 .DESCRIPTION
-The default run builds and verifies both packages locally. Use -Publish to
-replace the four assets and push a signed checksum commit to both v2 branches.
+The default run builds the core and verifies the current standalone downloads.
+Use -Publish to replace both core DLLs and push a signed checksum commit.
 #>
 [CmdletBinding()]
 param(
@@ -17,7 +17,6 @@ $ErrorActionPreference = 'Stop'
 $repo = 'TSKModding/TSKHook'
 $branch = 'v2'
 $coreName = 'TSKHook.dll'
-$pluginPath = "BepInEx/plugins/$coreName"
 $manifestPath = Join-Path $PSScriptRoot 'update.json'
 $releaseDir = Join-Path $PSScriptRoot 'bin/Release'
 $dist = Join-Path $releaseDir 'distribution'
@@ -48,58 +47,6 @@ function Assert-Checkout {
 
 function Get-Sha256([string] $Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-}
-
-function Get-ZipContents([string] $Path) {
-    $zip = [IO.Compression.ZipFile]::OpenRead($Path)
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-    try {
-        foreach ($entry in $zip.Entries) {
-            if ($entry.Name -ieq $coreName -and $entry.FullName -cne $pluginPath) {
-                throw "Unexpected core path in ZIP: $($entry.FullName)"
-            }
-
-            $stream = $entry.Open()
-            try { $files.Add($entry.FullName, [Convert]::ToHexString($sha.ComputeHash($stream)).ToLowerInvariant()) }
-            finally { $stream.Dispose() }
-        }
-
-        if (!$files.ContainsKey($pluginPath)) { throw "Missing $pluginPath in $Path." }
-        return $files
-    }
-    finally {
-        $sha.Dispose()
-        $zip.Dispose()
-    }
-}
-
-function Update-Package([string] $Original, [string] $Output) {
-    $expected = Get-ZipContents $Original
-    if ($expected[$pluginPath] -cne $oldHash) { throw "$Original disagrees with update.json." }
-
-    [IO.File]::Copy($Original, $Output)
-    $zip = [IO.Compression.ZipFile]::Open($Output, [IO.Compression.ZipArchiveMode]::Update)
-    try {
-        $entry = $zip.GetEntry($pluginPath)
-        $stream = $entry.Open()
-        try {
-            $stream.SetLength(0)
-            $stream.Write([IO.File]::ReadAllBytes($binary))
-        }
-        finally { $stream.Dispose() }
-
-        $entry.LastWriteTime = [IO.File]::GetLastWriteTime($binary)
-    }
-    finally { $zip.Dispose() }
-
-    $expected[$pluginPath] = $newHash
-    $actual = Get-ZipContents $Output
-    if ($actual.Count -ne $expected.Count) { throw "ZIP entry count changed in $Output." }
-    foreach ($name in $expected.Keys) {
-        if ($actual[$name] -cne $expected[$name]) { throw "ZIP verification failed for $name in $Output." }
-    }
-    Write-Host "Verified all $($actual.Count) entries in $Output"
 }
 
 function Get-GiteaHeaders([uri] $Remote) {
@@ -170,9 +117,8 @@ function Send-Asset($Item) {
     $path = "$($site.Id)/assets?name=$($Item.Stage)"
     $options = @{ Method = 'Post'; Headers = $site.Headers; MaximumRedirection = 0; TimeoutSec = 300 }
     if ($site.Name -eq 'GitHub') {
-        $mime = if ($Item.Name -eq $coreName) { 'application/x-msdownload' } else { 'application/x-zip-compressed' }
         $url = "https://uploads.github.com/repos/$repo/releases/$path"
-        return Invoke-RestMethod @options -Uri $url -ContentType $mime -InFile $Item.File
+        return Invoke-RestMethod @options -Uri $url -ContentType 'application/x-msdownload' -InFile $Item.File
     }
 
     $form = @{ attachment = Get-Item -LiteralPath $Item.File }
@@ -234,7 +180,6 @@ function Publish-Assets {
         Assert-Checkout
         Assert-AssetIds
 
-        # Switch ZIPs first, then the two DLLs used by the updater.
         foreach ($item in $items) {
             Write-Host "Replacing $($item.Name) on $($item.Site.Name)"
             Set-AssetName $item.Site $item.OldId $item.Backup
@@ -314,7 +259,6 @@ try {
     $version = $core[0].version
     $oldHash = $core[0].hash
     $tag = "v$version"
-    $zipName = "TSKHook_$tag.zip"
     $github = "https://github.com/$repo"
     if ($version -notmatch '^\d+\.\d+\.\d+$' -or $core[0].download_path -cne $coreName -or
         $core[0].download_url -cne "$github/releases/download/$tag/$coreName" -or
@@ -375,32 +319,21 @@ try {
             "$($site.Api)/$($site.Id)/assets"
         }
         $coreAsset = Get-Asset $release $coreName
-        $zipAsset = Get-Asset $release $zipName
 
         $oldDll = Join-Path $work "$($site.Name)-original.dll"
-        $oldZip = Join-Path $work "$($site.Name)-original.zip"
-        $newZip = Join-Path $work "$($site.Name)-new.zip"
         Save-Download "$($site.Download)/$($coreName)?baseline=$runId" $oldDll
-        Save-Download "$($site.Download)/$($zipName)?baseline=$runId" $oldZip
-        if ((Get-Sha256 $oldDll) -cne $oldHash -or ($coreAsset.digest -and $coreAsset.digest -ne "sha256:$oldHash") -or
-            ($zipAsset.digest -and $zipAsset.digest -ne "sha256:$(Get-Sha256 $oldZip)")) {
-            throw "Unexpected original assets on $($site.Name)."
+        if ((Get-Sha256 $oldDll) -cne $oldHash -or ($coreAsset.digest -and $coreAsset.digest -ne "sha256:$oldHash")) {
+            throw "The current $coreName on $($site.Name) disagrees with update.json."
         }
 
-        Update-Package $oldZip $newZip
-        [pscustomobject]@{
-            Site = $site; Name = $zipName; File = $newZip; Hash = Get-Sha256 $newZip
-            OldId = $zipAsset.id; NewId = $null; Stage = "new-$runId-$zipName"; Backup = "old-$runId-$zipName"
-        }
         [pscustomobject]@{
             Site = $site; Name = $coreName; File = $binary; Hash = $newHash
             OldId = $coreAsset.id; NewId = $null; Stage = "new-$runId-$coreName"; Backup = "old-$runId-$coreName"
         }
     }
-    $items = $items | Sort-Object -Stable { $_.Name -eq $coreName }
 
     if (!$Publish) {
-        Write-Host 'Preview complete. Run with -Publish to replace the assets and push update.json.'
+        Write-Host 'Preview complete. Run with -Publish to replace both core DLLs and push update.json.'
         return
     }
     if ($oldHash -ceq $newHash) {
@@ -413,7 +346,6 @@ try {
 
     $null = New-Item -ItemType Directory -Path $dist -Force
     Copy-Item -LiteralPath $binary, $stagedManifest -Destination $dist
-    Copy-Item -LiteralPath (Join-Path $work 'Gitea-new.zip') -Destination (Join-Path $dist $zipName)
     $keepWork = $false
 }
 finally {
