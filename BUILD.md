@@ -23,6 +23,26 @@ The script builds Release, reads the two prebuilt Unity bundles, stages files in
 
 For a standalone APK, put the Android column under `BepInEx/plugins/` in `assets/bep-runtime.zip` and regenerate the standalone extraction ID. Bundling the core and font lets a fresh install work offline. Android uses the prebuilt TMP atlas, so include the required glyphs when building that bundle. Optional local story overrides go in `plugins/translation/` on Android and in the existing game-relative `translation/` directory on Windows.
 
+## Refreshing the core on an existing release
+
+Use PowerShell 7.2 or later from the public checkout. The script reads the version from `update.json` and expects `TSKHook.dll` and `TSKHook_v<version>.zip` on both releases. It uses the HTTPS remotes `origin` (GitHub) and `self_git` (Gitea) for `TSKModding/TSKHook`.
+
+```powershell
+# Preview the rebuild and check both downloads without publishing
+./Publish-CoreUpdate.ps1
+
+# Rebuild, publish both packages and push the signed manifest
+./Publish-CoreUpdate.ps1 -Publish
+```
+
+Both commands accept `-GamePath` and `-NoRestore`. Restore can continue with warnings if a feed is unreachable and all required packages are available. Use `-NoRestore` to reuse an existing restore.
+
+Publishing requires local `v2` and both remote `v2` branches at the same commit, clean build inputs and manifest, Git signing, GitHub CLI authentication and a Gitea Git credential with release write access.
+
+The script checks the old DLL against the manifest, updates `BepInEx/plugins/TSKHook.dll` in each host’s own ZIP, and verifies every entry. It stages and downloads the four replacements before switching filenames. Once the live downloads match, it signs and pushes only the core checksum change. Tags, the updater and localization assets stay unchanged. The local `bin/Release/distribution` folder receives the DLL, manifest and Gitea ZIP.
+
+If an upload or rename fails, the script attempts to restore the original assets. If a push fails, check both branches and finish pushing the same signed commit using the command printed by the script. Keep the recovery folder and the release backups named `old-<runId>-*` until both branches and downloads match. Remove only that run’s backups after verifying them.
+
 ## Updating
 
 Publish the staged assets under the matching `v<version>` release, then publish [update.json](https://raw.githubusercontent.com/TSKModding/TSKHook/v2/update.json) at the root of the `v2` branch of `TSKModding/TSKHook`. Rebuilding can change the DLL digest. Use the same artifacts that generated the manifest.
