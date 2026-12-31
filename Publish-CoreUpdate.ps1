@@ -367,7 +367,13 @@ try {
     $items = foreach ($site in $sites) {
         $release = Get-Release $site
         $site.Id = $release.id
-        $site.Assets = "$($site.Api)/$($site.Id)/assets"
+        # GitHub scopes edits and deletions to the repository. Gitea also needs the release ID.
+        $site.Assets = if ($site.Name -eq 'GitHub') {
+            "$($site.Api)/assets"
+        }
+        else {
+            "$($site.Api)/$($site.Id)/assets"
+        }
         $coreAsset = Get-Asset $release $coreName
         $zipAsset = Get-Asset $release $zipName
 
