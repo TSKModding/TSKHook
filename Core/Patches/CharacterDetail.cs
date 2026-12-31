@@ -300,6 +300,15 @@ public class CharacterDetail
         //}
     }
 
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(GachaGetCharaIntro), "SetupAnim")]
+    public static void GachaGetCharaIntroSetupAnimPrefix(int charaId, ref string _serif)
+    {
+        if (!TSKConfig.TranslationEnabled || charaId <= 0 || string.IsNullOrEmpty(_serif)) return;
+
+        _serif = CharacterTranslator.TranslateInfo(charaId.ToString(), _serif);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(GachaGetCharaIntro), "SetupAnim")]
     public static void GachaGetCharaIntroSetupAnim(ref GachaGetCharaIntro __instance)
@@ -310,6 +319,17 @@ public class CharacterDetail
         if (FontManager.TMPTranslateFont == null) return;
 
         ApplyReplaceFontOnly(__instance.serifText, false);
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(GachaGetCharaNameAnim), "SetupAnim")]
+    public static void GachaGetCharaNameAnimSetupAnimPrefix(int charaId, ref string _charaName, ref string _unitName)
+    {
+        if (!TSKConfig.TranslationEnabled || charaId <= 0) return;
+
+        string charId = charaId.ToString();
+        _charaName = CharacterTranslator.TranslateInfo(charId, _charaName);
+        _unitName = CharacterTranslator.TranslateInfo(charId, _unitName);
     }
 
     [HarmonyPostfix]
