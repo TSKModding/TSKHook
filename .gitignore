@@ -1,0 +1,6 @@
+.vs/
+bin/
+obj/
+*.otf
+*.DotSettings.user
+/*.ttc

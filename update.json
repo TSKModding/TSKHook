@@ -1,0 +1,34 @@
+{
+  "files": [
+    {
+      "name": "TSKHook.dll",
+      "version": "2.0.0",
+      "hash": "d81b1f66f96f3abbe82f8b4d4bfb6737ebf98475d291052111066dd07b893ceb",
+      "download_url": "https://github.com/TSKModding/TSKHook/releases/download/v2.0.0/TSKHook.dll",
+      "download_path": "TSKHook.dll"
+    },
+    {
+      "name": "notosanscjktc",
+      "version": "2.0.0",
+      "hash": "55ec715b7cd688216a0fe96aef87ddb24b0a1f9a3d2ebd077d5ec0db895b17c6",
+      "download_url": "https://github.com/TSKModding/TSKHook/releases/download/v1.0.0/notosanscjktc",
+      "download_path": "font/notosanscjktc"
+    }
+  ],
+  "android": {
+    "notosanscjktc": {
+      "hash": "da405cae91eac5b2816fbe157d976fec3a969048681ee145f33f2a37f4b5d8e2",
+      "download_url": "https://github.com/TSKModding/TSKHook/releases/download/v1.0.0/notosanscjktc-android"
+    }
+  },
+  "android_localization": {
+    "download_url": "https://github.com/TSKModding/TSKHook/releases/download/v1.0.0/TSKHook-Localization-Android-zh-TW.zip",
+    "hash": "737439615db152bb9123a0d13e0f4be390724a22d0715d12b59698e39268a77e",
+    "content_hash": "2440e2bbeaf48907dfe63d7d15571a9954525f98fa23b626569e9172a3ee8c1e"
+  },
+  "windows_localization": {
+    "download_url": "https://github.com/TSKModding/TSKHook/releases/download/v1.0.0/TSKHook-Localization-Windows-zh-TW.zip",
+    "hash": "d74bccd7d7fb38168bf2685e0e0880c03f303e1559187c386a327d56d72a9e56",
+    "content_hash": "f589b3661bb04c043fbd6b1e2928076ca0fddc401efa678c161c85c953a6648c"
+  }
+}

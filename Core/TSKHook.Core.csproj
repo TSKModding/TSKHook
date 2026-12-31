@@ -1,0 +1,43 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>TSKHook</AssemblyName>
+    <Description>TSKHook Core</Description>
+    <Version>2.0.0</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <RestoreAdditionalProjectSources>
+      https://api.nuget.org/v3/index.json;
+      https://nuget.bepinex.dev/v3/index.json;
+      https://nuget.samboy.dev/v3/index.json
+    </RestoreAdditionalProjectSources>
+    <RootNamespace>TSKHook.Core</RootNamespace>
+    <OutputPath>..\bin\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.788" IncludeAssets="compile" />
+    <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <GamePath Condition="'$(GamePath)' == ''">$(USERPROFILE)\Twinkle_StarKnightsX</GamePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(GamePath)\BepInEx\interop\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(GamePath)\BepInEx\interop\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(GamePath)\BepInEx\interop\Il2Cpp*.dll" Private="false" />
+    <Reference Include="$(GamePath)\BepInEx\interop\spine-*.dll" Private="false" />
+    <Reference Include="$(GamePath)\BepInEx\interop\Unity*.dll" Private="false" />
+    <ProjectReference Include="..\Updater\TSKHook.Updater.csproj" Private="false" />
+  </ItemGroup>
+
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/../config.json" DestinationFolder="$(OutDir)" />
+  </Target>
+
+
+</Project>
